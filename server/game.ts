@@ -1,23 +1,28 @@
-import type { ClueId, Door, PrivateState, PublicState, TeamId, Tool, ToolResult, Phase } from '../shared/types.ts';
-import { caseTitle, clues, correctFix, entrances, fixRoom, fixes, rooms } from './case.ts';
+import type { ClueId, Door, PrivateState, PublicState, TraceEntry, TeamId, Tool, ToolResult, Phase } from '../shared/types.ts';
+import { caseTitle, clues, correctFix, entrances, fixRoom, fixes, rooms, searchWords } from './case.ts';
 
 export const TIMES = { lobby: 25, live: 90, results: 20, cooldown: 3, wrongFix: 10, botStep: 14, junie: 12 };
 const TEAM_SIZE = 4;
 const TEAM_NAMES = ['Null Pointers', 'Off-by-Ones'];
 const BOT_NAMES = ['Ada', 'Linus', 'Grace', 'Alan', 'Edsger', 'Barbara'];
 const clueIds = Object.keys(clues) as ClueId[];
-const toolNames: Record<Tool, string> = { debug: 'Debug', usages: 'Find Usages', decl: 'Go to Declaration', search: 'Search' };
+const why: Record<Tool, string> = {
+  debug: 'In a JetBrains IDE the debugger shows these values next to your code, with no print statements.',
+  usages: 'Find Usages follows how the code is connected, not just matching text.',
+  search: 'Search Everywhere finds a word across languages. It is broad, so you still have to judge the hits.',
+};
+const toolNames: Record<Tool, string> = { debug: 'Debug', usages: 'Find Usages', search: 'Search' };
 
 interface Player {
   id: string; name: string; team: TeamId; bot: boolean; playing: boolean;
   room: string; history: string[]; result: ToolResult | null; ready: Record<Tool, number>; message: string;
 }
-interface Team { pins: Map<ClueId, string>; wrongFixes: number; lockedUntil: number; score: number; junieAt: number | null; junieUsed: boolean }
+interface Team { pins: Map<ClueId, string>; deadEnds: number; wrongFixes: number; lockedUntil: number; score: number; junieAt: number | null; junieUsed: boolean }
 
-const newTeam = (): Team => ({ pins: new Map(), wrongFixes: 0, lockedUntil: 0, score: 0, junieAt: null, junieUsed: false });
+const newTeam = (): Team => ({ pins: new Map(), deadEnds: 0, wrongFixes: 0, lockedUntil: 0, score: 0, junieAt: null, junieUsed: false });
 const door = (to: string): Door => ({ to, label: `${rooms[to].file} › ${rooms[to].name}` });
 const newPlayer = (id: string, name: string, team: TeamId, bot: boolean, playing: boolean): Player =>
-  ({ id, name, team, bot, playing, room: 'checkout', history: [], result: null, ready: { debug: 0, usages: 0, decl: 0, search: 0 }, message: '' });
+  ({ id, name, team, bot, playing, room: 'checkout', history: [], result: null, ready: { debug: 0, usages: 0, search: 0 }, message: '' });
 
 export class Game {
   phase: Phase = 'lobby';
@@ -26,7 +31,11 @@ export class Game {
   players = new Map<string, Player>();
   teams: Team[] = [newTeam(), newTeam()];
   winner: TeamId | null = null;
-  trace: string[] = [];
+  trace: TraceEntry[] = [];
+  round = 1;
+  private startedAt = 0;
+  private endedAt = 0;
+  private fixOrder = fixes;
   best: { team: string; seconds: number }[] = [];
   private nextBotMove = 0;
   /** Practice mode: no round clock, no cooldowns, bots stand still. */
@@ -62,8 +71,10 @@ export class Game {
   move(id: string, to: string) {
     const p = this.active(id);
     if (!p) return;
-    // Only doors a tool has revealed can be walked through.
-    if (!p.result?.doors?.some((d) => d.to === to)) return;
+    // Calls are always open (Go to Declaration). Callers and search hits need the tool first.
+    const declared = rooms[p.room].calls.includes(to);
+    const found = [...(p.result?.doors ?? []), ...(p.result?.matches ?? [])].some((d) => d.to === to);
+    if (!declared && !found) return;
     p.history.push(p.room);
     p.room = to; p.result = null; p.message = '';
   }
@@ -75,46 +86,53 @@ export class Game {
     p.room = previous; p.result = null; p.message = '';
   }
 
-  useTool(id: string, tool: Tool) {
+  useTool(id: string, tool: Tool, word?: string) {
     const p = this.active(id);
     if (!p || !Object.hasOwn(toolNames, tool) || p.ready[tool] > this.now) return;
     p.ready[tool] = this.now + (this.practice ? 0 : TIMES.cooldown);
     p.message = '';
     const room = rooms[p.room];
-    this.trace.push(`${p.name} used ${toolNames[tool]} in ${room.district}`);
-    const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+    this.log(p, `used ${toolNames[tool]} in ${room.district}`);
+    const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
     if (tool === 'usages') {
       const callers = Object.keys(rooms).filter((r) => rooms[r].calls.includes(p.room));
       p.result = {
-        tool, title: `${count(callers.length, 'place')} ${callers.length === 1 ? 'calls' : 'call'} ${room.name}`,
-        lines: [callers.length ? 'Their doors are open. This is how you go back up the chain.' : 'No code calls this directly. Try Search.'],
+        tool, title: `${count(callers.length, 'usage')} of ${room.name}`,
+        lines: [callers.length ? 'Hatches open above you: go up to whoever uses this.' : 'Nothing uses this. It is dead code, so it cannot be your bug.'],
         doors: callers.map(door),
       };
-    } else if (tool === 'decl') {
-      p.result = {
-        tool, title: `${room.name} calls ${count(room.calls.length, 'function')}`,
-        lines: [room.calls.length ? 'Their doors are open. This is how you go deeper.' : 'Nothing to jump to from here.'],
-        doors: room.calls.map(door),
-      };
     } else if (tool === 'search') {
-      const hit = room.search;
-      p.result = {
-        tool, title: hit ? `Search "${hit.word}": ${count(hit.rooms.length, 'match')}`.replace('matchs', 'matches') : 'No other matches',
-        lines: [hit ? 'These mention the same word, even in another language.' : 'The words here appear nowhere new. Follow the calls.'],
-        doors: hit?.rooms.map(door) ?? [],
-      };
+      const term = searchWords.includes(word ?? '') ? word! : searchWords[0];
+      const hits = Object.keys(rooms).filter((r) => r !== p.room && [rooms[r].name, ...rooms[r].code].join('\n').toLowerCase().includes(term));
+      p.result = { tool, title: `"${term}": ${count(hits.length, 'match', 'matches')}`, lines: ['Tap a result to jump there.'], matches: hits.map(door) };
     } else {
-      p.result = { tool, ...(room.debug ?? { title: 'Nothing suspicious', lines: ['The values here look fine. Follow the calls.'] }) };
+      p.result = { tool, pickable: true, ...(room.debug ?? { title: 'Debugger', lines: ['Anything wrong here? Tap a line only if you can prove it.'] }) };
     }
+    p.result.why = why[tool];
   }
 
-  pin(id: string) {
+  /** The player offers a line as evidence. Clues have to be proven in order. */
+  pin(id: string, line: number) {
     const p = this.active(id);
-    const clue = p?.result?.canPin;
-    if (!p || !clue || this.teams[p.team].pins.has(clue)) return;
-    this.teams[p.team].pins.set(clue, p.name);
-    this.detectives.set(p.name, (this.detectives.get(p.name) ?? 0) + 1);
-    this.trace.push(`${p.name} pinned a clue`);
+    if (!p || !p.result?.pickable || !Number.isInteger(line) || !rooms[p.room].code[line]) return;
+    const team = this.teams[p.team];
+    const open = clueIds.find((c) => !team.pins.has(c));
+    if (!open) return;
+    const found = clueIds.find((c) => clues[c].room === p.room && clues[c].line === line);
+    if (found === open) {
+      team.pins.set(open, p.name);
+      this.detectives.set(p.name, (this.detectives.get(p.name) ?? 0) + 1);
+      p.message = `${clues[open].label} proven and shared with your team.`;
+      this.log(p, `proved a clue in ${rooms[p.room].district}`, 'clue');
+    } else if (found && !team.pins.has(found)) {
+      p.message = `That matters, but first prove the ${clues[open].label.toLowerCase()}.`;
+      return;
+    } else if (!found) {
+      team.deadEnds++;
+      p.message = 'Dead end: that line does what it should.';
+      this.log(p, `hit a dead end in ${rooms[p.room].district}`, 'dead');
+    } else return;
+    p.result = null;
   }
 
   fix(id: string, fix: string) {
@@ -125,9 +143,9 @@ export class Game {
     team.wrongFixes++;
     team.lockedUntil = this.now + TIMES.wrongFix;
     // The bug escapes: the player is thrown back to another district.
-    p.room = entrances.PyCharm; p.history = []; p.result = null;
+    p.room = 'invoiceJob'; p.history = []; p.result = null;
     p.message = 'Wrong fix. The bug escaped to another district.';
-    this.trace.push(`${TEAM_NAMES[p.team]} tried a wrong fix`);
+    this.log(p, 'tried a wrong fix', 'wrong');
   }
 
   /** Junie finds one more clue, but only when briefed with a pinned one. Once per team per round. */
@@ -141,9 +159,10 @@ export class Game {
       return;
     }
     team.junieUsed = true;
-    team.junieAt = this.now + TIMES.junie;
+    // Twice the context, half the wait.
+    team.junieAt = this.now + (team.pins.size > 1 ? TIMES.junie / 2 : TIMES.junie);
     p.message = '';
-    this.trace.push(`${p.name} briefed Junie`);
+    this.log(p, 'briefed Junie');
   }
 
   private finishJunie() {
@@ -153,25 +172,35 @@ export class Game {
       const open = clueIds.find((c) => !team.pins.has(c));
       if (!open) return;
       team.pins.set(open, 'Junie');
-      this.trace.push(`Junie found a clue for ${TEAM_NAMES[i]}`);
+      this.trace.push({ at: this.elapsed(), team: i as TeamId, who: 'Junie', text: 'found a clue', tag: 'clue' });
     });
   }
 
   publicState(): PublicState {
+    const clock = this.practice && this.phase === 'live';
     return {
       phase: this.phase,
       // -1 means there is no clock to show.
-      secondsLeft: this.practice && this.phase === 'live' ? -1 : Math.max(0, Math.ceil(this.endsAt - this.now)),
-      caseTitle,
-      players: [...this.players.values()].filter((p) => p.playing)
+      secondsLeft: clock ? -1 : Math.max(0, Math.ceil(this.endsAt - this.now)),
+      caseTitle, round: this.round,
+      moneyLost: this.phase === 'lobby' ? 0 : 12000 + this.elapsed() * 60,
+      waiting: this.humans().filter((p) => !p.playing).length,
+      players: [...this.players.values()].filter((p) => p.playing || this.phase === 'lobby')
         .map((p) => ({ name: p.name, team: p.team, bot: p.bot, district: rooms[p.room].district })),
-      teams: this.teams.map((t, i) => ({ name: TEAM_NAMES[i], cluesFound: t.pins.size, wrongFixes: t.wrongFixes, score: t.score })),
+      teams: this.teams.map((t, i) => ({
+        name: TEAM_NAMES[i], score: t.score, deadEnds: t.deadEnds, wrongFixes: t.wrongFixes,
+        clues: clueIds.map((c) => ({ label: clues[c].label, by: t.pins.get(c) ?? null })),
+      })),
       winner: this.winner,
-      trace: this.trace.slice(-6),
+      solvedIn: this.winner === null ? null : this.endedAt - this.startedAt,
+      trace: this.trace.slice(-5),
       best: this.best,
       detectives: [...this.detectives].map(([name, clues]) => ({ name, clues })).sort((a, b) => b.clues - a.clues).slice(0, 3),
       replay: this.phase === 'results'
-        ? [...clueIds.map((c) => `${clues[c].label}: ${clues[c].text}`), `Fix: ${fixes.find((f) => f.id === correctFix)!.code}`]
+        ? clueIds.map((c) => ({
+          district: rooms[clues[c].room].district, label: clues[c].label, text: clues[c].text,
+          by: this.teams[this.winner ?? 0].pins.get(c) ?? 'not found',
+        }))
         : [],
     };
   }
@@ -185,11 +214,11 @@ export class Game {
     const live = this.phase === 'live' && p.playing;
     return {
       id: p.id, name: p.name, team: p.team, playing: p.playing,
-      room: live ? { id: p.room, district: room.district, file: room.file, name: room.name, code: room.code, back: p.history.length ? door(p.history[p.history.length - 1]) : null } : null,
+      room: live ? { id: p.room, district: room.district, file: room.file, name: room.name, code: room.code, calls: room.calls.map(door), back: p.history.length ? door(p.history[p.history.length - 1]) : null } : null,
       result: live ? p.result : null,
-      cooldowns: { debug: left('debug'), usages: left('usages'), decl: left('decl'), search: left('search') },
+      cooldowns: { debug: left('debug'), usages: left('usages'), search: left('search') },
       clues: clueIds.map((c) => ({ id: c, label: clues[c].label, text: team.pins.has(c) ? clues[c].text : null, by: team.pins.get(c) ?? null })),
-      fixes: live && team.pins.size === clueIds.length ? fixes : null,
+      fixes: live && team.pins.size === clueIds.length ? this.fixOrder : null,
       canFix: this.canFix(p),
       fixLockedFor: Math.max(0, Math.ceil(team.lockedUntil - this.now)),
       message: p.message,
@@ -207,7 +236,15 @@ export class Game {
   private hint(p: Player) {
     const open = clueIds.find((c) => !this.teams[p.team].pins.has(c));
     if (!open) return p.room === fixRoom ? 'Pick the fix.' : 'All clues found. Go to applyDiscount() and fix it.';
-    return clues[open].room === p.room ? 'You are in the right room. Press Debug, then share the clue.' : clues[open].hint;
+    return clues[open].room === p.room ? 'Right room. Press Debug, then tap the line that proves it.' : clues[open].hint;
+  }
+
+  private elapsed() {
+    return Math.round((this.phase === 'results' ? this.endedAt : this.now) - this.startedAt);
+  }
+
+  private log(p: Player, text: string, tag?: TraceEntry['tag']) {
+    this.trace.push({ at: this.elapsed(), team: p.team, who: p.name, text, tag });
   }
 
   private humans() { return [...this.players.values()].filter((p) => !p.bot); }
@@ -224,6 +261,8 @@ export class Game {
 
   private start() {
     this.phase = 'live';
+    this.startedAt = this.now;
+    this.fixOrder = fixes.map((f) => ({ f, key: Math.random() })).sort((a, b) => a.key - b.key).map((x) => x.f);
     this.endsAt = this.now + TIMES.live;
     this.nextBotMove = this.now + TIMES.botStep;
     // Both teams get at least three members; bots fill the gaps.
@@ -235,7 +274,7 @@ export class Game {
         this.players.set(botId, newPlayer(botId, BOT_NAMES[bot++], team, true, true));
       }
       // Teammates start in different districts.
-      const starts = Object.values(entrances);
+      const starts = [...Object.values(entrances), 'invoiceJob'];
       members().forEach((p, i) => { p.room = starts[(i + team) % starts.length]; });
     }
   }
@@ -255,7 +294,7 @@ export class Game {
         const b = bots[pins.size % bots.length];
         b.room = clues[open].room;
         pins.set(open, b.name);
-        this.trace.push(`${b.name} pinned a clue`);
+        this.log(b, `proved a clue in ${rooms[b.room].district}`, 'clue');
       } else if (!open && allBots) {
         bots[0].room = fixRoom;
         this.fix(bots[0].id, correctFix);
@@ -267,11 +306,12 @@ export class Game {
     const left = Math.max(0, Math.ceil(this.endsAt - this.now));
     this.winner = winner;
     this.teams.forEach((t, i) => {
-      t.score = Math.max(0, t.pins.size * 300 + (winner === i ? left * 10 : 0) - t.wrongFixes * 200);
+      t.score = Math.max(0, t.pins.size * 300 + (winner === i ? left * 10 : 0) - t.wrongFixes * 200 - t.deadEnds * 50);
     });
     if (winner !== null && !this.practice) {
       this.best = [...this.best, { team: TEAM_NAMES[winner], seconds: TIMES.live - left }].sort((a, b) => a.seconds - b.seconds).slice(0, 5);
     }
+    this.endedAt = this.now;
     this.phase = 'results';
     this.endsAt = this.now + TIMES.results;
   }
@@ -283,6 +323,7 @@ export class Game {
       this.players.set(p.id, newPlayer(p.id, p.name, (i % 2) as TeamId, false, i < TEAM_SIZE * 2));
     });
     this.phase = 'lobby';
+    this.round++;
     this.teams = [newTeam(), newTeam()];
     this.winner = null;
     this.trace = [];

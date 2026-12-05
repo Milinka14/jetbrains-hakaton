@@ -10,7 +10,7 @@ import { Game } from './game.ts';
 
 const PORT = Number(process.env.PORT ?? 3000);
 const dist = fileURLToPath(new URL('../web/dist', import.meta.url));
-const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2', '.woff': 'font/woff' };
+const types: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff' };
 
 const lanAddress = Object.values(networkInterfaces()).flat().find((n) => n?.family === 'IPv4' && !n.internal)?.address ?? 'localhost';
 const joinUrl = process.env.JOIN_URL ?? `http://${lanAddress}:${PORT}/`;
@@ -57,8 +57,8 @@ wss.on('connection', (socket) => {
     } else if (id) {
       if (msg.type === 'move') game.move(id, String(msg.to));
       else if (msg.type === 'back') game.back(id);
-      else if (msg.type === 'tool') game.useTool(id, msg.tool);
-      else if (msg.type === 'pin') game.pin(id);
+      else if (msg.type === 'tool') game.useTool(id, msg.tool, msg.word);
+      else if (msg.type === 'pin') game.pin(id, msg.line);
       else if (msg.type === 'junie') game.askJunie(id);
       else if (msg.type === 'fix') game.fix(id, String(msg.fix));
     }

@@ -6,5 +6,7 @@ import '@fontsource/inter/700.css';
 import '@fontsource/jetbrains-mono/400.css';
 import '@fontsource/jetbrains-mono/700.css';
 import './styles.css';
+import './room.css';
+import './screen.css';
 
 createRoot(document.getElementById('root')!).render(location.pathname === '/screen' ? <Screen /> : <Phone />);

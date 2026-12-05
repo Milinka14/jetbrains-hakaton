@@ -1,26 +1,26 @@
 // Fixed top-down layout: one quarter per product. Lines are calls, from caller to callee.
 const places: Record<string, [x: number, y: number, name: string]> = {
-  cartPage: [45, 34, 'showCart'], cartView: [133, 34, 'renderTotal'],
-  checkout: [227, 34, 'total'], discount: [315, 34, 'applyDiscount'],
-  promoRepo: [227, 66, 'active'], invoiceJob: [315, 66, 'run'],
-  promoLoader: [45, 118, 'load_promos'], promoParser: [133, 118, 'parse_rate'],
-  promoTable: [227, 118, 'promotions'], ordersTable: [315, 118, 'orders'],
+  cartPage: [30, 30, 'showCart'], cartView: [85, 52, 'renderTotal'], format: [30, 70, 'formatPrice'],
+  checkout: [165, 40, 'total'], discount: [235, 30, 'applyDiscount'], invoiceJob: [320, 30, 'run'],
+  promoRepo: [190, 70, 'active'], tax: [145, 70, 'addTax'], audit: [325, 70, 'log'],
+  taxRates: [140, 104, 'rateFor'], cache: [235, 104, 'cached'], mailer: [285, 62, 'send'], legacy: [325, 104, 'oldDiscount'],
+  promoTable: [150, 142, 'promotions'], ordersTable: [260, 142, 'orders'],
 };
 const calls = [
-  ['cartPage', 'cartView'], ['cartView', 'checkout'], ['checkout', 'discount'], ['checkout', 'promoRepo'],
-  ['invoiceJob', 'discount'], ['promoLoader', 'promoParser'],
+  ['cartPage', 'cartView'], ['cartView', 'format'], ['cartView', 'checkout'], ['checkout', 'discount'], ['checkout', 'promoRepo'],
+  ['checkout', 'tax'], ['checkout', 'audit'], ['tax', 'taxRates'], ['promoRepo', 'promoTable'], ['promoRepo', 'cache'],
+  ['invoiceJob', 'discount'], ['invoiceJob', 'ordersTable'], ['invoiceJob', 'mailer'],
 ];
-const quarters: [name: string, x: number, y: number, colour: string][] = [
-  ['WebStorm', 2, 2, '#07C3F2'], ['IntelliJ IDEA', 182, 2, '#FE315D'],
-  ['PyCharm', 2, 86, '#21D789'], ['DataGrip', 182, 86, '#FCF84A'],
+const quarters: [name: string, x: number, y: number, w: number, h: number, colour: string][] = [
+  ['WebStorm', 2, 2, 108, 114, '#07C3F2'], ['IntelliJ IDEA', 114, 2, 244, 114, '#FE315D'], ['DataGrip', 114, 120, 244, 40, '#FCF84A'],
 ];
 
 export function MiniMap({ here, from, mates }: { here: string; from: string | null; mates: { name: string; room: string }[] }) {
   return (
     <svg className="minimap" viewBox="0 0 360 160" role="img" aria-label={`Map. You are in ${places[here][2]}.`}>
-      {quarters.map(([name, x, y, colour]) => (
+      {quarters.map(([name, x, y, w, h, colour]) => (
         <g key={name}>
-          <rect x={x} y={y} width="176" height={y < 50 ? 80 : 72} rx="8" fill={colour} fillOpacity="0.07" stroke={colour} strokeOpacity="0.45" />
+          <rect x={x} y={y} width={w} height={h} rx="8" fill={colour} fillOpacity="0.07" stroke={colour} strokeOpacity="0.45" />
           <text x={x + 7} y={y + 12} fill={colour} fontSize="9" fontWeight="700">{name}</text>
         </g>
       ))}

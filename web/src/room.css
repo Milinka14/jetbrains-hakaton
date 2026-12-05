@@ -1,0 +1,84 @@
+/* A real 3D room built from CSS planes. The camera sits at the origin of .world. */
+.room { position:relative; flex:none; align-self:center; width:min(calc(100% + 24px), calc(52dvh * 390 / 440)); aspect-ratio:390/440; overflow:hidden; background:#0c0d10; touch-action:pan-y; user-select:none; }
+.stage { position:absolute; left:0; top:0; width:390px; height:440px; transform-origin:0 0; perspective:300px; overflow:hidden; }
+.world { position:absolute; left:195px; top:200px; transform-style:preserve-3d; transition:transform .4s cubic-bezier(.4,0,.2,1); animation:arrive .6s ease-out; }
+.room.dragging .world { transition:none; }
+@keyframes arrive { from { translate:0 0 -240px; opacity:0; } }
+.plane { position:absolute; backface-visibility:hidden; }
+
+.wall-back { width:360px; height:420px; margin:-210px 0 0 -180px; transform:translateZ(-380px); display:flex; align-items:center; justify-content:center; padding-bottom:100px;
+  background:radial-gradient(ellipse at 50% 40%, color-mix(in srgb, var(--district) 30%, transparent), transparent 70%), linear-gradient(#2a2c33,#1b1c21); }
+.wall-side { width:640px; height:420px; margin:-210px 0 0 -320px;
+  background:
+    linear-gradient(transparent 76%, var(--district) 76% 77%, transparent 77%),
+    repeating-linear-gradient(90deg, transparent 0 126px, #0006 126px 128px, #ffffff0d 128px 129px),
+    linear-gradient(#34363e, #1d1e23); }
+.wall-left { transform:translate3d(-180px,0,-60px) rotateY(90deg); }
+.wall-right { transform:translate3d(180px,0,-60px) rotateY(-90deg); }
+.wall-front { width:360px; height:420px; margin:-210px 0 0 -180px; transform:translateZ(260px) rotateY(180deg); background:linear-gradient(#26282e,#16171b); }
+.floor { width:360px; height:640px; margin:-320px 0 0 -180px; transform:translate3d(0,210px,-60px) rotateX(90deg);
+  background:
+    radial-gradient(ellipse at 50% 35%, color-mix(in srgb, var(--district) 28%, transparent), transparent 55%),
+    repeating-linear-gradient(90deg, #ffffff14 0 1px, transparent 1px 70px),
+    repeating-linear-gradient(0deg, #ffffff14 0 1px, transparent 1px 70px),
+    linear-gradient(#23252b, #101114); }
+.ceiling { width:360px; height:640px; margin:-320px 0 0 -180px; transform:translate3d(0,-210px,-60px) rotateX(-90deg);
+  background:
+    linear-gradient(90deg, transparent 38%, #fff9 40% 41%, transparent 43% 57%, #fff9 59% 60%, transparent 62%),
+    linear-gradient(#15161a, #1d1e24); }
+
+.sign { position:absolute; top:52px; left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:12px; white-space:nowrap; font-size:30px; font-weight:800; color:var(--district); text-shadow:0 0 22px var(--district); }
+.sign img { width:46px; height:46px; }
+
+.monitor { width:318px; display:flex; flex-direction:column; background:#1e1f22; border:2px solid #4b4d54; border-radius:10px; overflow:hidden; box-shadow:0 0 50px color-mix(in srgb, var(--district) 55%, transparent), 0 24px 30px #000a; }
+.monitor .tabs { height:34px; font-size:13px; }
+.monitor .tabs img { width:20px; height:20px; }
+.monitor pre { margin:0; padding:8px 0; font-size:12px; line-height:1.75; color:#bcbec4; }
+.monitor .line.hot { animation:step .35s ease-out backwards; }
+@keyframes step { from { background:#3574f0; transform:translateX(-8px); opacity:0; } }
+
+.gate { position:absolute; bottom:0; left:50%; width:140px; height:270px; margin-left:-70px; perspective:600px; border:8px solid #50535c; border-bottom:0; border-radius:90px 90px 0 0; background:#07080a; padding:0; min-height:0; }
+.gate .leaf { position:absolute; inset:0; border-radius:82px 82px 0 0; transform-origin:left center; transition:transform .45s ease-in;
+  background:linear-gradient(90deg,#ffffff12,transparent 40%), repeating-linear-gradient(0deg,transparent 0 70px,#0007 70px 72px), #34363e; }
+.gate .leaf::after { content:''; position:absolute; right:14px; top:58%; width:14px; height:14px; border-radius:50%; background:#c9ccd4; }
+.gate.live { cursor:pointer; border-color:var(--door); box-shadow:0 0 40px var(--door); background:radial-gradient(ellipse at 50% 70%, #fff, var(--door) 35%, #07080a 80%); }
+.gate.live .leaf { transform:rotateY(-38deg); }
+.gate.opening .leaf { transform:rotateY(-112deg); }
+.gate span { position:absolute; left:50%; top:-52px; transform:translateX(-50%); padding:6px 14px; border-radius:999px; background:#1e1f22; border:2px solid var(--door); font:700 13px 'JetBrains Mono',monospace; white-space:nowrap; color:#fff; }
+
+/* light trails on the floor that lead to open doors */
+.trail { position:absolute; top:330px; height:14px; width:200px; border-radius:7px; background:repeating-linear-gradient(90deg, var(--door) 0 22px, transparent 22px 40px); animation:flow .6s linear infinite; }
+.trail.to-left { left:0; animation-direction:reverse; }
+.trail.to-right { right:0; }
+@keyframes flow { to { background-position:40px 0; } }
+
+.hud { position:absolute; inset:0; pointer-events:none; }
+.hud > * { pointer-events:auto; }
+.room .pill { position:absolute; font-size:11px; font-weight:700; background:#1e1f22eb; border:1.5px solid var(--line); border-radius:999px; padding:5px 10px; white-space:nowrap; }
+.room .where { left:8px; top:8px; }
+.room .debugging { right:8px; top:64%; color:#21D789; border-color:#2f6b4a; }
+.exits { position:absolute; left:6px; right:6px; bottom:44px; display:grid; grid-template-columns:1fr 1fr; gap:6px; pointer-events:none; }
+.exits button { pointer-events:auto; min-width:0; min-height:38px; border:2px solid var(--door); background:#1e1f22f2; font:700 12px 'JetBrains Mono',monospace; box-shadow:0 0 10px var(--door); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.backstep { position:absolute; left:50%; bottom:6px; transform:translateX(-50%); min-height:32px; padding:3px 14px; border-radius:999px; font-size:12px; background:#1e1f22e6; white-space:nowrap; }
+.turn { position:absolute; top:44%; width:34px; min-height:44px; padding:0; border-radius:999px; background:#1e1f22b0; font-size:20px; }
+.turn.l { left:4px; } .turn.r { right:4px; }
+
+.room.walking .world { transition:transform .5s ease-in; }
+.fade { position:absolute; inset:0; background:#000; opacity:0; pointer-events:none; transition:opacity .25s ease-in .3s; }
+.room.walking .fade { opacity:1; }
+
+@media (prefers-reduced-motion:reduce) { .world, .monitor .line.hot, .trail { animation:none !important; transition:none !important; } }
+.link { display:inline; min-height:0; padding:0 1px; border:0; border-radius:3px; background:#3574f033; color:#7ab0ff; font:inherit; font-weight:700; text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+.monitor .file-name { min-height:0; margin-left:auto; padding:3px 8px; border:1px solid #FE315D; border-radius:6px; background:#FE315D1a; color:#ff8fa8; font:700 11px 'JetBrains Mono',monospace; cursor:pointer; }
+
+.hatch { position:absolute; left:50%; top:20px; width:140px; height:120px; border-radius:16px; border:6px solid; display:flex; align-items:center; justify-content:center; background:#000c; font:700 14px 'JetBrains Mono',monospace; cursor:pointer; }
+.hatch.up { top:auto; bottom:40px; border-color:#FE315D; box-shadow:0 0 30px #FE315D; color:#ff8fa8; }
+.hatch.down { border-color:#FCF84A; box-shadow:0 0 30px #FCF84A; color:#FCF84A; }
+.vertical { position:absolute; left:0; right:0; display:flex; justify-content:center; gap:6px; padding:0 6px; pointer-events:none; }
+.vertical button { pointer-events:auto; min-height:38px; font:700 12px 'JetBrains Mono',monospace; background:#1e1f22f2; white-space:nowrap; }
+.vertical.top { top:44px; right:27%; justify-content:flex-start; flex-wrap:wrap; }
+.vertical.top button { border:2px solid #FE315D; box-shadow:0 0 10px #FE315D; }
+.vertical.bottom { bottom:44px; }
+.vertical.bottom button { border:2px solid #FCF84A; color:#FCF84A; box-shadow:0 0 10px #FCF84A88; }
+.vertical.bottom ~ .exits { bottom:88px; }
+.exits button { min-height:32px; }

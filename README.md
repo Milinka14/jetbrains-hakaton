@@ -26,7 +26,16 @@ Game rules are in `server/game.ts`; the case content is in `server/case.ts`.
 
 ## Not built yet
 
-More cases, leaderboards saved across restarts, tests with many real phones, official
-product icons (the IJ/WS/PC/DG badges are placeholders).
+A second bug case, leaderboards saved across restarts, sound, and tests with several
+real phones. The Junie lab is a scripted simulation, not a live AI.
+
+## Trademarks
+
+Copyright © 2026 JetBrains s.r.o. JetBrains, IntelliJ IDEA, WebStorm, DataGrip, Junie
+and their logos are trademarks of JetBrains s.r.o. Logos in `web/public/logos` are used
+under the [JetBrains brand guidelines](https://www.jetbrains.com/company/brand/).
+See [www.jetbrains.com](https://www.jetbrains.com).
+
+## Design
 
 https://claude.ai/artifact/1sphWPCBR3uhiwGfzWeFu7#artboard-8904235d23b0
