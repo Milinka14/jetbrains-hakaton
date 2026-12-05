@@ -28,3 +28,5 @@ Game rules are in `server/game.ts`; the case content is in `server/case.ts`.
 
 More cases, leaderboards saved across restarts, tests with many real phones, official
 product icons (the IJ/WS/PC/DG badges are placeholders).
+
+https://claude.ai/artifact/1sphWPCBR3uhiwGfzWeFu7#artboard-8904235d23b0
